@@ -268,9 +268,9 @@ ev:RegisterEvent("PLAYER_ENTERING_WORLD")
 ev:RegisterEvent("ADDON_LOADED")
 ev:SetScript("OnEvent", function(_, event, name)
   if event == "PLAYER_LOGIN" then
-    local ok, why = true, nil
-    if LibQuestieDB and LibQuestieDB.RequireContract then ok, why = LibQuestieDB.RequireContract(4) end
-    if not ok then Say(why or "QuestieDB is incompatible.") return end
+    local found, why = ns.Data.Lib()
+    -- (no library at all is told apart from a refused contract: the first has nothing to say, QuestieDB is a hard dependency)
+    if not found and why then Say(why or "QuestieDB is incompatible.") return end
     StartIconWatch()
     ns.QuestFrame.Init()
     ns.MinimapButton.Init(ToggleWindow)

@@ -273,14 +273,31 @@ local function GetIconButton(parent)
     if self.need then return ShowNeedTip(self, self.need) end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     GameTooltip:SetHyperlink("item:" .. self.itemId)
+    local ids = self.questIds
+    if ids and #ids > 0 then
+      local names = {}
+      for i, q in ipairs(ids) do
+        if i > 4 then names[#names + 1] = "+" .. (#ids - 4); break end
+        names[#names + 1] = Data.Name(q) or ("Quest " .. q)
+      end
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("Reward of: " .. table.concat(names, ", "), 1, 0.82, 0, true)
+      GameTooltip:AddLine("|cff8fc4ffClick: " .. (#ids == 1 and "open that quest's chain" or "pick one of those quests") .. "|r")
+    end
     GameTooltip:AddLine("|cff8fc4ffCtrl+click: preview in the dressing room|r")
     GameTooltip:Show()
   end)
-  -- Ctrl+click opens the game's dressing room on the item, same as for any item link.
+  -- Ctrl+click opens the game's dressing room on the item, same as for any item link. A click on an item of the
+  -- zone's reward strip (questIds) opens the chain of the quest that gives it, or a pick list when several do.
   b:SetScript("OnClick", function(self)
-    if not self.itemId or not IsControlKeyDown() then return end
-    local dress = DressUpItemLink or DressUpLink
-    if dress then pcall(dress, "item:" .. self.itemId) end
+    if not self.itemId then return end
+    if IsControlKeyDown() then
+      local dress = DressUpItemLink or DressUpLink
+      if dress then pcall(dress, "item:" .. self.itemId) end
+    elseif self.questIds and #self.questIds > 0 then
+      if #self.questIds == 1 then UI.Open(self.questIds[1], false, true)
+      else UI.OpenIds(self.questIds, ("%d quests give that item."):format(#self.questIds)) end
+    end
   end)
   b:SetScript("OnLeave", function(self)
     self.rim:SetVertexColor(BRONZE[1], BRONZE[2], BRONZE[3], 1)
@@ -299,9 +316,10 @@ local function ReleaseIcons(row)
 end
 
 -- Lay icons out left to right, wrapping. Returns the number of lines used.
+-- quests (optional): [item id] = the ids of the quests that give it, which a click on the icon opens.
 -- needs (optional): [item id] = a Data.ChainNeeds entry; those icons get the auction-house coin, the needs tooltip,
 -- and are dimmed when every quest that asks for them is done.
-local function PlaceIcons(row, items, x0, y0, perLine, needs)
+local function PlaceIcons(row, items, x0, y0, perLine, needs, quests)
   ReleaseIcons(row)
   local lines = 0
   for i, id in ipairs(items) do
@@ -309,6 +327,7 @@ local function PlaceIcons(row, items, x0, y0, perLine, needs)
     b.itemId = id
     local need = needs and needs[id]
     b.need = need
+    b.questIds = quests and quests[id] or nil
     local tr = need and need.trade
     b.badge:SetShown(tr ~= nil and tr.coin == true)
     b.qmark:SetShown(tr ~= nil and tr.quest == true)
@@ -2062,14 +2081,15 @@ local function RenderZone()
   -- after); the other chips never include completed quests, except Done, which is about them.
   do
     local hideDone = filter == "all" and not ZS().keepDone
-    local seen, items, withItems = {}, {}, 0
+    local seen, items, withItems, givenBy = {}, {}, 0, {}
     for _, id in ipairs(visible(model.quests)) do
       if (not crumbsOnly or Data.IsBreadcrumb(id)) and not (hideDone and ev.quest[id].status == "done") then
         local list = Data.index.rewards[id]
         if list and #list > 0 then
           withItems = withItems + 1
           for _, item in ipairs(list) do
-            if not seen[item] then seen[item] = true; items[#items + 1] = item end
+            if not seen[item] then seen[item] = true; items[#items + 1] = item; givenBy[item] = {} end
+            givenBy[item][#givenBy[item] + 1] = id
           end
         end
       end
@@ -2098,7 +2118,7 @@ local function RenderZone()
       else
         local strip = nextRow(8 + math.ceil(#items / 16) * (ICON + 3))
         strip.zoneRewards = true
-        PlaceIcons(strip, items, 4, -4, 16)
+        PlaceIcons(strip, items, 4, -4, 16, nil, givenBy)
       end
     end
   end
@@ -3192,7 +3212,7 @@ function UI.Open(questId, keepBack, showObjectives)
 end
 
 -- Several quests at once (e.g. all the quests behind one map icon): one opens its chain, more show a pick list.
-function UI.OpenIds(ids)
+function UI.OpenIds(ids, why)
   if #ids <= 1 then return UI.Open(ids[1]) end
   Create()
   Remember()
@@ -3202,7 +3222,7 @@ function UI.OpenIds(ids)
     if a.name ~= b.name then return a.name < b.name end
     return a.id < b.id
   end)
-  current, results, notice, popupFor = nil, hits, ("%d quests share that icon."):format(#ids), nil
+  current, results, notice, popupFor = nil, hits, why or ("%d quests share that icon."):format(#ids), nil
   zoneMode, logMode = false, false
   SetModeControls()
   frame:Show()

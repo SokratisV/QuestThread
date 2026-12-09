@@ -9,6 +9,7 @@ const out = process.argv[3];
 const toc = path.join(addons, "QuestieDB", "QuestieDB_Forever.toc");
 const xpFile = path.join(addons, "QuestieDB", "support", "Forever", "QuestXP", "xpDB-classic.lua");
 
+const tags = new Set();
 function cbor(buf) {
   let p = 0;
   const len = (i) => {
@@ -28,6 +29,8 @@ function cbor(buf) {
     if (m === 4) { const n = len(i); const a = []; for (let k = 0; k < n; k++) a.push(item()); return a; }
     if (m === 5) { const n = len(i); const o = {}; for (let k = 0; k < n; k++) { const key = item(); o[key] = item(); } return o; }
     if (m === 7) { if (i === 20) return false; if (i === 21) return true; return null; }
+    // a tagged value (QuestieDB 1.1.12 writes some): the tag says how to read the value, which is the same here
+    if (m === 6) { tags.add(len(i)); return item(); }
     throw new Error("cbor major " + m);
   };
   return item();
@@ -78,4 +81,5 @@ for (const line of fs.readFileSync(xpFile, "utf8").split(/\r?\n/)) {
   if (m) xp[m[1]] = [Number(m[2]), Number(m[3])];
 }
 fs.writeFileSync(out, JSON.stringify({ quests, itemQuests, xp }));
+if (tags.size) console.log("CBOR tags seen: " + [...tags].join(", "));
 console.log(`quests ${qids.length}, items with rewards ${Object.keys(itemQuests).length}, xp rows ${Object.keys(xp).length}`);

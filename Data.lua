@@ -10,6 +10,30 @@ Data.state = "idle" -- idle | building | ready | error
 Data.progress = 0   -- 0..1 while building
 Data.error = nil
 
+-- QuestieDB's library table. QuestieDB 1.1.12 (contract 6) hands it out by name, GetLibQuestieDB(contract, addon),
+-- and says the LibQuestieDB global is going away; an older QuestieDB only has the global. Returns the table, or
+-- nil and why when this QuestieDB does not support the contract QuestThread was written against.
+local CONTRACT = 4
+local lib, libWhy
+function Data.Lib()
+  if lib then return lib end
+  if type(GetLibQuestieDB) == "function" then
+    local ok, got, why = pcall(GetLibQuestieDB, CONTRACT, ADDON)
+    if ok and type(got) == "table" then lib = got else libWhy = ok and why or got end
+  else
+    local old = rawget(_G, "LibQuestieDB")
+    if type(old) == "table" then
+      local ok, why = true, nil
+      if old.RequireContract then ok, why = old.RequireContract(CONTRACT) end
+      if ok then lib = old else libWhy = why end
+    end
+  end
+  return lib, libWhy
+end
+
+-- Forget what was found (the tests swap QuestieDB's face between runs).
+function Data.ResetLib() lib, libWhy = nil, nil end
+
 local waiting = {}  -- callbacks to run when the index is ready
 local worker, driver
 
@@ -86,7 +110,8 @@ end
 local xpTable
 local function xpRow(id)
   if xpTable == nil then
-    local s = LibQuestieDB and LibQuestieDB.Support and LibQuestieDB.Support.Get("QuestXP")
+    local l = Data.Lib()
+    local s = l and l.Support and l.Support.Get("QuestXP")
     xpTable = (type(s) == "table" and type(s.db) == "table") and s.db or false
   end
   return xpTable and xpTable[id] or nil
@@ -144,7 +169,8 @@ end
 
 -- WoW Forever's own race mask bits, when QuestieDB publishes them (it does: the Skyborne races are not at id - 1).
 local function adoptRaceMasks()
-  local enum = LibQuestieDB and LibQuestieDB.Enum
+  local l = Data.Lib()
+  local enum = l and l.Enum
   local t = enum and enum.raceMaskById
   if type(t) == "table" then
     for id, bit in pairs(t) do if type(id) == "number" and type(bit) == "number" then Core.raceMaskById[id] = bit end end
@@ -285,7 +311,8 @@ end
 local zones
 local function zoneTables()
   if zones == nil then
-    local z = LibQuestieDB and LibQuestieDB.Support and LibQuestieDB.Support.Get("ZoneDB")
+    local l = Data.Lib()
+    local z = l and l.Support and l.Support.Get("ZoneDB")
     local p = type(z) == "table" and z.private or nil
     if type(p) == "table" then
       zones = {

@@ -2275,6 +2275,47 @@ cs0 = chips()
 cs0[0]._scripts["OnClick"](cs0[0])  # back to Available
 rows = zone_rows()
 check("the list starts right under the rewards section", rows[0]._pt[5] < -32, rows[0]._pt)
+# a click on a reward icon opens the quest that gives it
+avail_q = [q for q in tz.quests.values() if evz.quest[q].status == "available"]
+gives = {}
+for q in avail_q:
+    r = ns2.Data.index.rewards[q]
+    for i in (r.values() if r is not None else []):
+        gives.setdefault(i, []).append(q)
+one_item = next((i for i, qs in sorted(gives.items()) if len(qs) == 1), None)
+many_item = next((i for i, qs in sorted(gives.items()) if len(qs) > 1), None)
+check("(setup) the zone has an item one quest gives and an item several give", one_item is not None and many_item is not None, (one_item, many_item))
+def strip_btn(item):
+    for f in reward_rows():
+        if f.icons is not None:
+            for b in f.icons.values():
+                if b.itemId == item:
+                    return b
+G.tipLines = lua.table()
+strip_btn(one_item)._scripts["OnEnter"](strip_btn(one_item))
+check("an icon's tooltip says which quest it is a reward of and that a click opens the chain",
+      any(str(v).startswith("Reward of: ") for v in G.tipLines.values()) and any("open that quest" in str(v) for v in G.tipLines.values()), list(G.tipLines.values()))
+G.testCtrl = True
+strip_btn(one_item)._scripts["OnClick"](strip_btn(one_item))
+G.testCtrl = False
+check("Ctrl+click is the dressing room, not the chain", ns2.UI.IsZoneMode())
+strip_btn(one_item)._scripts["OnClick"](strip_btn(one_item))
+q1 = gives[one_item][0]
+check("a click on an item one quest gives opens that quest's chain with the quest picked in the pane",
+      not ns2.UI.IsZoneMode() and mainwin.title._text == ns2.Data.Name(q1) and pane()._shown and not pane().hint._shown and ns2.Data.Name(q1) in pane().title._text,
+      (mainwin.title._text, ns2.Data.Name(q1)))
+ns2.UI.Back()
+check("Back returns to the zone and its rewards", ns2.UI.IsZoneMode() and len(reward_rows()) >= 2)
+G.tipLines = lua.table()
+strip_btn(many_item)._scripts["OnEnter"](strip_btn(many_item))
+check("for an item several quests give, the tooltip offers a pick", any("pick one of those quests" in str(v) for v in G.tipLines.values()), list(G.tipLines.values()))
+strip_btn(many_item)._scripts["OnClick"](strip_btn(many_item))
+pick = [f for f in G.stubs.values() if f._shown and f.questId is not None and f.entry is None]
+check("... and a click lists those quests to pick from, Back returning to the zone",
+      not ns2.UI.IsZoneMode() and "%d quests give that item" % len(gives[many_item]) in mainwin.sub._text and set(r.questId for r in pick) >= set(gives[many_item]),
+      (mainwin.sub._text, sorted(r.questId for r in pick)[:5]))
+ns2.UI.Back()
+check("(back on the zone)", ns2.UI.IsZoneMode())
 heads = [r.name._text for r in rows if r.entry is None]
 check("by type: sections for chains and single quests", any("Chains" in h for h in heads) and any("Single quests" in h for h in heads), heads)
 # the sections fold shut
@@ -2908,6 +2949,28 @@ cut = Core.Shorten(utf, fit_len(9))
 check("Shorten: whole UTF-8 characters only", cut.endswith("...") and cut[:-3].encode("utf-8").decode("utf-8") == cut[:-3] and len(cut.encode("utf-8")) <= 9, cut)
 check("Shorten: a box too small for anything still ends", Core.Shorten("Long name", fit_len(0)) == "...")
 check("the window is 600 wide plus the pane", mainwin._w2 == 910, mainwin._w2)
+# ---- how QuestieDB is reached: by name (GetLibQuestieDB), or the global of an older QuestieDB ----
+ns2.Data.ResetLib()
+lib_old, why_old = ns2.Data.Lib()
+check("an older QuestieDB (only the LibQuestieDB global) is used through that global", lib_old is not None and why_old is None and G.rawequal(lib_old, G.LibQuestieDB))
+G.testAsked = lua.table()
+G.GetLibQuestieDB = lua.eval("function(contract, addon) testAsked[#testAsked + 1] = contract .. ':' .. tostring(addon); return LibQuestieDB end")
+ns2.Data.ResetLib()
+lib_new, why_new = ns2.Data.Lib()
+check("QuestieDB 1.1.12 is asked for by name: contract 4, as QuestThread", lib_new is not None and G.rawequal(lib_new, G.LibQuestieDB) and list(G.testAsked.values()) == ["4:QuestThread"], list(G.testAsked.values()))
+ns2.Data.Lib(); ns2.Data.Lib()
+check("... once: the answer is kept", len(list(G.testAsked.values())) == 1)
+G.GetLibQuestieDB = lua.eval("function(contract, addon) return nil, 'QuestieDB contract mismatch: update whichever is older.' end")
+ns2.Data.ResetLib()
+lib_no, why_no = ns2.Data.Lib()
+check("a contract QuestieDB refuses gives no library and its message", lib_no is None and why_no is not None and "mismatch" in why_no, why_no)
+G.GetLibQuestieDB = lua.eval("function() error('boom') end")
+ns2.Data.ResetLib()
+lib_err, why_err = ns2.Data.Lib()
+check("an error inside GetLibQuestieDB is caught, not thrown at the player", lib_err is None and why_err is not None, why_err)
+G.GetLibQuestieDB = None
+ns2.Data.ResetLib()
+check("(back to the stub QuestieDB)", ns2.Data.Lib() is not None)
 # ---- the chain icon file ----
 import re
 import struct

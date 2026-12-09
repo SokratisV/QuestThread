@@ -85,7 +85,9 @@ tabs, the search box with its magnifier, the quest or zone you are looking at wi
 - XP per quest and for the chain, reputation totals, and every reward item (hover for its tooltip).
 - **Zone rewards:** the Zones tab opens with a foldable "Rewards of ..." strip: every reward item of the quests the
   chosen chip shows (Available, In log, Missed, Done or All), each once, hover for its tooltip. On the All chip a line
-  under it leaves completed quests out (on by default) or brings them in. Folded or open is remembered.
+  under it leaves completed quests out (on by default) or brings them in. Folded or open is remembered. **Click an
+  item** to open the chain of the quest that gives it (with that quest picked in the details pane), or a list of the
+  quests when several give it; Back returns to the zone. Ctrl+click still previews it in the dressing room.
 - **Pickup and turn-in marks:** wherever a quest's pickup and hand-in are shown (the hover tooltip's Starts / Ends
   lines, the details pane's Starts / Hand in, and the "Hand in:" lines), pickup has the yellow **!** and hand-in the
   yellow **?**, as on the map. A quest's line in the chain list also ends with its pickup zone (!) and its hand-in
