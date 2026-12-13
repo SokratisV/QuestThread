@@ -19,14 +19,15 @@ local FLAT = "Interface\\Buttons\\WHITE8X8"
 -- Step status icons: four 32x32 cells in one sheet (tools/make-status-icons.py).
 local STATUS_TEX = "Interface\\AddOns\\QuestThread\\Status.tga"
 -- Status.tga is eight 32-px cells side by side (seven drawn). "repeated" is the blue check of a repeatable quest you have
--- already completed once; "marked" is the violet pencil of one you marked as done yourself (nothing else shows it).
+-- already completed once; "marked" is the violet pencil of a quest you marked as done yourself (nothing else shows it).
 local STATUS_CELLS = 8
 local STATUS_CELL = { done = 0, log = 1, available = 2, locked = 3, repeated = 4, marked = 6 }
 
 -- The cell for a quest's status: the green check of a done quest turns blue for a repeatable one (done at least once).
 local function StatusCell(status, id)
-  if status == "done" and id and Data.IsRepeatable(id) then
-    return Data.MarkedOnly(id) and STATUS_CELL.marked or STATUS_CELL.repeated
+  if status == "done" and id then
+    if Data.MarkedOnly(id) then return STATUS_CELL.marked end
+    if Data.IsRepeatable(id) then return STATUS_CELL.repeated end
   end
   return STATUS_CELL[status]
 end
@@ -393,6 +394,9 @@ local function ShowQuestTip(row)
   local st = STATUS_TEXT[e.status]
   if st then GameTooltip:AddLine(st[1], st[2], st[3], st[4]) end
   local rep = Data.RepeatInfo(e.id)
+  if not rep and Data.MarkedOnly(e.id) then
+    GameTooltip:AddLine("Marked as done by you", 0.71, 0.61, 1)
+  end
   if rep then
     if rep.done then
       if rep.markedOnly then
@@ -407,6 +411,10 @@ local function ShowQuestTip(row)
     end
   end
   for _, line in ipairs(e.unmet or {}) do GameTooltip:AddLine(line, 1, 0.5, 0.5, true) end
+  if e.excludedBy then
+    GameTooltip:AddLine("Not available: you already did " .. e.excludedBy .. " instead", 0.85, 0.65, 0.3, true)
+    GameTooltip:AddLine("Click the quest, then Mark as done, to count it as done.", 0.6, 0.63, 0.66, true)
+  end
   if e.grey then GameTooltip:AddLine(e.grey .. " (grey to you)", 0.62, 0.6, 0.55, true) end
   if type(e.objective) == "table" and #e.objective > 0 then
     GameTooltip:AddLine(" ")
@@ -679,7 +687,7 @@ end
 
 local function HintFor(link)
   if link.kind == "mark" then
-    return link.value and "Click: remember this repeatable quest as done (turn-ins from before QuestThread were not recorded)"
+    return link.value and "Click: count this quest as done (one the game won't let you take, such as the other branch of a chain, or a repeatable turned in before QuestThread)"
       or "Click: forget your mark, so the quest shows as not done again"
   end
   if link.kind == "dungeon" then return "Click: open this quest in the Dungeon Journal (" .. link.name .. ")" end
@@ -688,7 +696,7 @@ end
 
 local function Activate(link)
   if link.kind == "mark" then
-    if Data.MarkRepeatable(link.id, link.value) then
+    if Data.MarkQuest(link.id, link.value) then
       if ns.Zones then ns.Zones.ResetProgress() end
       Render()
     end
@@ -1156,8 +1164,9 @@ local function BuildPopup()
   popup.hint:SetWordWrap(true)
   popup.hint:SetPoint("CENTER", popup, "CENTER", 0, 30); popup.hint:SetWidth(POP_W - 60)
   popup.hint:SetText("Select a quest to see its objectives, rewards and where to go")
-  -- A repeatable quest nothing has recorded as done can be marked by hand (and the mark taken back): a button at the
-  -- right end of the pane's second line (under the title, which keeps the whole width).
+  -- A quest you have not done can be marked as done by hand (and the mark taken back), for one the game will not let
+  -- you take or a repeatable nothing recorded: a button at the right end of the pane's second line (under the title,
+  -- which keeps the whole width).
   popup.mark = Button(popup, "Mark as done", 92, 18)
   popup.mark:SetPoint("TOPRIGHT", -14, -29)
   popup.mark:Hide()
@@ -1302,17 +1311,18 @@ local function ShowObjectives(id)
   local base = Data.Status(id) -- the same test the rows use for "in your log"
   local state = (base == "done" or Data.RepeatableDone(id)) and "done" or base == "log" and "log" or "new"
   local rep = Data.RepeatInfo(id)
+  local offer = Data.MarkOffer(id)
   popup.mark.questId = id
-  if rep and (rep.marked or not rep.done) then
-    popup.mark.value = not rep.marked
-    popup.mark.text:SetText(rep.marked and "Unmark" or "Mark as done")
+  if offer then
+    popup.mark.value = offer == "mark"
+    popup.mark.text:SetText(offer == "unmark" and "Unmark" or "Mark as done")
     popup.mark:Show()
     popup.sub:SetWidth(POP_W - 28 - 98) -- the line's words end before the button
   else
     popup.mark:Hide()
     popup.sub:SetWidth(POP_W - 28)
   end
-  bits[#bits + 1] = (rep and rep.markedOnly) and "|cffb59cffMarked done by you|r" or state == "done" and "|cff66cc66Completed|r" or state == "log" and "|cff8fc4ffIn your quest log|r" or "|cffcccccc#" .. id .. "|r"
+  bits[#bits + 1] = Data.MarkedOnly(id) and "|cffb59cffMarked done by you|r" or state == "done" and "|cff66cc66Completed|r" or state == "log" and "|cff8fc4ffIn your quest log|r" or "|cffcccccc#" .. id .. "|r"
   if Data.IsBreadcrumb(id) then
     local to = Data.BreadcrumbTarget(id)
     bits[#bits + 1] = "|cffe0a64aBreadcrumb" .. (to and (" to " .. (Data.Name(to) or ("quest " .. to))) or "") .. "|r"
@@ -2341,6 +2351,8 @@ function Render()
       e.xp = exact or (maxed and 0 or Core.ScaledXp(e.xpBase, e.xpLevel, level))
       local base = Data.Status(e.id)
       e.status, e.unmet = Core.StatusOf(e, base == "done", base == "log", Data.DoneOnce, level, nameOf)
+      local ex = (e.status == "available" or e.status == "locked") and Data.ExcludedBy(e.id) or nil
+      e.excludedBy = ex and nameOf(ex) or nil
       all[#all + 1] = e
       totalXp = totalXp + e.xp
     end
@@ -2559,6 +2571,12 @@ function Render()
       -- A repeatable quest: its ID is green once done, and a tag says it repeats (and how often you did it).
       local idColor, tag = "|cff808080", ""
       local rep = Data.RepeatInfo(e.id)
+      if not rep and Data.MarkedOnly(e.id) then
+        idColor = "|cff4fe04f"
+        tag = "  |cffb59cffMarked done|r"
+      elseif not rep and e.excludedBy then
+        tag = "  |cffd9a04aNot available|r"
+      end
       if rep then
         if rep.markedOnly then
           idColor = "|cff4fe04f"

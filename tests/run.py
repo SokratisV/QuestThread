@@ -979,11 +979,49 @@ D.RecordTurnIn(166)
 ns2.UI.Open(166, True, True)
 check("a repeatable quest already known to be done has no button", not mark_btn()._shown)
 G.QuestThreadDB.turnedIn = None
-other = next(f for f in G.stubs.values() if f._shown and f.entry is not None and f.entry.id != 166)
+# a normal quest: the game flags it done for real, or it can be marked by hand (one the game will not let you take)
+rows_now = [f for f in G.stubs.values() if f._shown and f.entry is not None and f.entry.id != 166]
+other = next(f for f in rows_now if not D.IsDone(f.entry.id) and D.Status(f.entry.id) is None and not D.IsRepeatable(f.entry.id))
+oid = other.entry.id
 other._scripts["OnClick"](other, "LeftButton")
-check("a normal quest has no mark button", not mark_btn()._shown)
-check("a normal quest cannot be marked", D.MarkRepeatable(501, True) is False and not (G.QuestThreadDB.marked and G.QuestThreadDB.marked[501]))
-other._scripts["OnClick"](other, "LeftButton")  # let go
+mb = mark_btn()
+check("a normal quest you have not done also has a Mark as done button", mb._shown and mb.text._text == "Mark as done" and mb.value is True and mb.questId == oid, (mb._shown, mb.text._text, oid))
+check("(setup) it is not done before", D.Status(oid) is None and not D.DoneOnce(oid) and not D.MarkedDone(oid))
+mb._scripts["OnClick"](mb)
+check("marking it records the mark; the quest now counts as done everywhere", G.QuestThreadDB.marked[oid] is True and D.Status(oid) == "done" and D.DoneOnce(oid) and D.QuestState(oid) == "done" and D.MarkedDone(oid) and D.MarkedOnly(oid))
+mo = chain_row(oid)
+check("its row gets the violet pencil and a Marked done tag", abs(mo.status._tc[1] - 6 * CELLW) < 1e-9 and "Marked done" in mo.name._text and "|cffb59cff" in mo.name._text, (mo.status._tc, mo.name._text))
+G.tipLines = lua.table()
+mo._scripts["OnEnter"](mo)
+check("the tooltip says it was marked by you", "Marked as done by you" in list(G.tipLines.values()), list(G.tipLines.values())[:6])
+mb = mark_btn()
+check("the pane says so, and the button reads Unmark", mb._shown and mb.text._text == "Unmark" and mb.value is False and "Marked done by you" in pane().sub._text, (mb.text._text, pane().sub._text))
+mb._scripts["OnClick"](mb)
+check("Unmark takes it back: not done again, and the button offers Mark as done", D.Status(oid) is None and not D.DoneOnce(oid) and G.QuestThreadDB.marked[oid] is None and mark_btn().text._text == "Mark as done")
+mark_btn()._scripts["OnClick"](mark_btn())
+prev_done2 = G.C_QuestLog.IsQuestFlaggedCompleted
+G.C_QuestLog.IsQuestFlaggedCompleted = lua.eval("function(id) return id == %d end" % oid)
+check("once the game flags it done, the mark is only a leftover: the normal green check, no pencil, no button", D.Status(oid) == "done" and not D.MarkedOnly(oid) and not D.MarkedDone(oid) and D.MarkOffer(oid) == "unmark")
+G.C_QuestLog.IsQuestFlaggedCompleted = prev_done2
+mark_btn()._scripts["OnClick"](mark_btn())  # unmark again
+check("a quest in your quest log is not offered the button", D.MarkOffer(502) is None)
+check("(any number can be marked, only a number)", D.MarkQuest("x", True) is False)
+# an exclusive pair, as in A Taste of Flame: doing one makes the other unavailable
+G.QuestDB.exclusiveTo = lua.eval("function(id) if id == %d then return { 65 } end end" % oid)
+check("a quest whose exclusive partner is done is excluded by it", D.ExcludedBy(oid) == 65, D.ExcludedBy(oid))
+check("... but not when it is done itself", (D.MarkQuest(oid, True) and D.ExcludedBy(oid) is None))
+D.MarkQuest(oid, False)
+G.QuestDB.exclusiveTo = lua.eval("function(id) if id == %d then return { 99999 } end end" % oid)
+check("... and not when the partner is not done", D.ExcludedBy(oid) is None)
+G.QuestDB.exclusiveTo = lua.eval("function(id) if id == %d then return { 65 } end end" % oid)
+G.SlashCmdList["QUESTTHREAD"]("166")
+mo = chain_row(oid)
+check("the chain row says it is not available", "Not available" in mo.name._text, mo.name._text)
+G.tipLines = lua.table()
+mo._scripts["OnEnter"](mo)
+check("the tooltip says why and where to mark it", any("Not available: you already did" in str(v) for v in G.tipLines.values()) and any("Mark as done" in str(v) for v in G.tipLines.values()), list(G.tipLines.values())[:10])
+G.QuestDB.exclusiveTo = None
+mo._scripts["OnClick"](mo, "LeftButton"); mo._scripts["OnClick"](mo, "LeftButton")  # let go
 check("with nothing selected there is no button", not mark_btn()._shown)
 
 # ---- who you are: the professions you have learned ----

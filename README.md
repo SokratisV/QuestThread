@@ -78,6 +78,11 @@ tabs, the search box with its magnifier, the quest or zone you are looking at wi
   **Unmark**). A quest marked by hand gets its own **violet pencil** icon and the tag "Repeatable · marked done"; it
   counts as done like any other. A turn-in QuestThread sees, or one in Questie's journey, needs no mark (and the
   usual blue check wins over the pencil).
+- **Any quest you have not done can be marked as done** the same way, for the ones the game will not let you take
+  (a chain with two branches where doing one removes the other, as in A Taste of Flame). A quest that another quest
+  excludes, and that quest is done or in your log, says "Not available" after its name, and its tooltip says which one
+  and where to mark it. A marked quest shows the violet pencil and "Marked done", counts as done in chains, zones and
+  the quests that need it, and gives way to the real green check if the game ever flags it done.
 - Every quest shows its **ID** (grey, after the name). **Hover a quest and press Ctrl+C** (in the chain or in a
   list of results) and a small box appears with its **Wowhead link** already selected; the copy closes it, and so
   does Escape. This works like Wowhead Quick Link and is only listening while the mouse is on a quest and you are

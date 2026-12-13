@@ -87,7 +87,7 @@ end
 local function Recolor()
   local id = CurrentId()
   local panel = ActivePanel()
-  if not id or not panel or not Data.RepeatableDone(id) then return end
+  if not id or not panel or not (Data.RepeatableDone(id) or Data.MarkedDone(id)) then return end
   local g = COLORS.done
   for _, region in ipairs({ panel:GetRegions() }) do
     if region.GetObjectType and region:GetObjectType() == "FontString" then

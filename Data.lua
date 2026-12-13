@@ -221,15 +221,16 @@ local function JourneyHas(id)
   return false
 end
 
--- Did the player mark this repeatable as done by hand? (For turn-ins from before QuestThread, which nothing recorded.)
+-- Did the player mark this quest as done by hand? For a repeatable quest turned in before QuestThread (nothing recorded
+-- it), and for one the game will not let you take: the other branch of a chain was done instead.
 local function Marked(id)
   local m = QuestThreadDB and QuestThreadDB.marked
   return m and m[id] and true or false
 end
 
--- Marks (on) or unmarks (off) a repeatable quest as done by hand; false when it is not a repeatable quest.
-function Data.MarkRepeatable(id, on)
-  if type(id) ~= "number" or not Data.IsRepeatable(id) then return false end
+-- Marks (on) or unmarks (off) any quest as done by hand; false when id is not a quest number.
+function Data.MarkQuest(id, on)
+  if type(id) ~= "number" then return false end
   QuestThreadDB = QuestThreadDB or {}
   if on then
     QuestThreadDB.marked = QuestThreadDB.marked or {}
@@ -256,7 +257,37 @@ end
 
 -- Done only because the player said so (nothing else shows it was done).
 function Data.MarkedOnly(id)
-  return Data.IsRepeatable(id) and Marked(id) and not Recorded(id)
+  return Marked(id) and not Recorded(id)
+end
+
+-- A quest that is not repeatable and counts as done because the player marked it (the game does not flag it).
+function Data.MarkedDone(id)
+  return Marked(id) and not Data.IsRepeatable(id) and not Data.IsDone(id)
+end
+
+-- Has the player marked this quest (whether or not the game also knows it is done)?
+function Data.IsMarked(id) return Marked(id) end
+
+-- What the pane's mark button offers for a quest: "mark" (it is not done, nor in your log), "unmark" (you marked it) or
+-- nil (nothing to offer: done for real, or in your quest log). A repeatable quest in your log can still be marked.
+function Data.MarkOffer(id)
+  if Marked(id) then return "unmark" end
+  if Data.IsDone(id) then return nil end
+  if Data.IsRepeatable(id) then return (not Data.RepeatableDone(id)) and "mark" or nil end
+  if C_QuestLog and C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(id) then return nil end
+  return "mark"
+end
+
+-- Why a quest you have neither done nor started cannot be taken because of a quest that excludes it (the other branch
+-- of a chain, as in A Taste of Flame): that quest's id, or nil. QuestieDB lists the exclusions both ways.
+function Data.ExcludedBy(id)
+  if Data.DoneOnce(id) or Data.Status(id) == "log" then return nil end
+  local ok, ex = pcall(function() return QuestDB.exclusiveTo and QuestDB.exclusiveTo(id) end)
+  if not ok or type(ex) ~= "table" then return nil end
+  for _, x in ipairs(ex) do
+    if type(x) == "number" and x > 0 and (Data.DoneOnce(x) or Data.Status(x) == "log") then return x end
+  end
+  return nil
 end
 
 -- nil for a normal quest; for a repeatable one { done = completed at least once, count = turn-ins seen by
@@ -279,6 +310,7 @@ end
 function Data.QuestState(id)
   if Data.IsDone(id) or Data.RepeatableDone(id) then return "done" end
   if C_QuestLog and C_QuestLog.IsOnQuest and C_QuestLog.IsOnQuest(id) then return "log" end
+  if Data.MarkedDone(id) then return "done" end
   return "new"
 end
 
@@ -677,13 +709,13 @@ function Data.Status(id)
     if C_QuestLog.IsQuestFlaggedCompleted and C_QuestLog.IsQuestFlaggedCompleted(id) then return "done" end
     if C_QuestLog.GetLogIndexForQuestID and C_QuestLog.GetLogIndexForQuestID(id) then return "log" end
   end
-  if Data.RepeatableDone(id) then return "done" end
+  if Data.RepeatableDone(id) or Data.MarkedDone(id) then return "done" end
   return nil
 end
 
 -- Has the quest been completed (a repeatable one: at least once)? For the "finish this first" tests.
 function Data.DoneOnce(id)
-  return Data.IsDone(id) or Data.RepeatableDone(id)
+  return Data.IsDone(id) or Data.RepeatableDone(id) or Data.MarkedDone(id)
 end
 
 -- Is this quest only a breadcrumb (it exists to lead into another quest)?
