@@ -35,10 +35,22 @@ end
 
 ns.MakeChainButton = MakeChainButton -- the quest dialogue (QuestFrame.lua) uses the same button
 
+-- The button's gold ring turns green for a quest that asks for items you can buy or sell (at the auction house or a
+-- vendor), so you can tell at a glance that it need not be farmed. The tooltip says why.
+function ns.MarkChainButton(b, questId)
+  local on = questId and ns.Data.QuestTradeable(questId) or false
+  b.tradeable = on
+  if b.tradeRing == on then return end
+  b.tradeRing = on
+  if b.border.SetDesaturated then b.border:SetDesaturated(on) end
+  if on then b.border:SetVertexColor(0.35, 1, 0.35) else b.border:SetVertexColor(1, 1, 1) end
+end
+
 local function Tip(b, text)
   b:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText(text)
+    if self.tradeable then GameTooltip:AddLine("Asks for items you can buy or sell", 0.4, 1, 0.4) end
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -119,6 +131,7 @@ local function UpdateRow(row)
     rowButtons[row] = b
   end
   b.questID = q
+  ns.MarkChainButton(b, q)
   PlaceRowButton(row, b, q)
   b:Show()
 end

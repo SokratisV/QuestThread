@@ -576,6 +576,34 @@ function Data.ItemTrade(id)
            coin = (ah or buy or sells ~= nil) and true or false } -- can be bought or sold somewhere
 end
 
+-- Does the quest ask for an item that can be bought or sold (at the auction house or a vendor)? true, false, or nil while
+-- the game has not told us about all its items yet (it is asked to; ask again later). A settled answer is kept.
+local tradeCache, tradeNeeds = {}, {}
+function Data.QuestTradeable(id)
+  local hit = tradeCache[id]
+  if hit ~= nil then return hit end
+  local needs = tradeNeeds[id]
+  if not needs then
+    local ok, list = pcall(Data.ChainNeeds, { { id = id, status = "new" } })
+    if not ok then return nil end
+    needs = list
+    tradeNeeds[id] = needs
+  end
+  local pending = false
+  for _, n in ipairs(needs) do
+    local t = Data.ItemTrade(n.id)
+    if t == nil then
+      pending = true
+    elseif t.coin then
+      tradeCache[id] = true
+      return true
+    end
+  end
+  if pending then return nil end
+  tradeCache[id] = false
+  return false
+end
+
 function Data.Search(text)
   return Core.Search(QuestDB.GetAllIds(), QuestDB.name, text, 40)
 end

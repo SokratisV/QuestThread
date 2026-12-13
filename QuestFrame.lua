@@ -44,6 +44,7 @@ local function Create()
   chain:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_LEFT")
     GameTooltip:SetText("Show this quest's whole chain")
+    if self.tradeable then GameTooltip:AddLine("Asks for items you can buy or sell", 0.4, 1, 0.4) end
     GameTooltip:Show()
   end)
   chain:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -70,6 +71,7 @@ function QF.Update()
   local c = COLORS[Data.QuestState(id)]
   idText:SetTextColor(c[1], c[2], c[3])
   chain.questID = id
+  ns.MarkChainButton(chain, id)
   chain:ClearAllPoints()
   if OtherShowsId() then
     -- Its text sits where ours would: stay to the left of it, by the width of that text.
@@ -106,8 +108,11 @@ function QF.Init()
   ev:RegisterEvent("QUEST_COMPLETE")
   ev:RegisterEvent("QUEST_FINISHED")
   ev:RegisterEvent("QUEST_TURNED_IN")
+  ev:RegisterEvent("GET_ITEM_INFO_RECEIVED") -- the ring's colour waits for the game to know the quest's items
   ev:SetScript("OnEvent", function(_, event, arg)
-    if event == "QUEST_TURNED_IN" then
+    if event == "GET_ITEM_INFO_RECEIVED" then
+      if holder and holder:IsShown() then pcall(QF.Update) end
+    elseif event == "QUEST_TURNED_IN" then
       Data.RecordTurnIn(arg)
     elseif event == "QUEST_FINISHED" then
       QF.Hide()

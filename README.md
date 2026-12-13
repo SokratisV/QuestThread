@@ -83,6 +83,9 @@ tabs, the search box with its magnifier, the quest or zone you are looking at wi
   excludes, and that quest is done or in your log, says "Not available" after its name, and its tooltip says which one
   and where to mark it. A marked quest shows the violet pencil and "Marked done", counts as done in chains, zones and
   the quests that need it, and gives way to the real green check if the game ever flags it done.
+- The **chain button's ring** (in the quest log and on the quest dialogue) turns **green** instead of gold when the quest
+  asks you to collect an item that can be bought or sold, at the auction house or from a vendor (quest-bound items
+  do not count). Its tooltip says so. The colour settles a moment after the game has told QuestThread about the items.
 - Every quest shows its **ID** (grey, after the name). **Hover a quest and press Ctrl+C** (in the chain or in a
   list of results) and a small box appears with its **Wowhead link** already selected; the copy closes it, and so
   does Escape. This works like Wowhead Quick Link and is only listening while the mouse is on a quest and you are

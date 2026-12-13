@@ -164,6 +164,7 @@ function(quests, items)
     function m.SetTexCoord(s, a, b, c, d) s._tc = { a, b, c, d } end
     function m.SetTexture(s, tx) s._tex = tx end
     function m.SetVertexColor(s, r, g, b, a) s._vc = { r, g, b, a } end
+    function m.SetDesaturated(s, v) s._desat = v and true or false end
     function m.SetPoint(s, p, rel, a, x, y)
       s._pt = { p, rel, a, x, y }
       s._pts = s._pts or {}
@@ -1524,6 +1525,43 @@ new2 = clickers()[before:]
 check("two laid-out rows each get a button", len(new2) == 2, len(new2))
 check("a row with a (Dungeon) tag: the button sits left of the tag", new2[0]._pt[4] == -(400 - (300 - 4)), new2[0]._pt)
 check("a row without a tag: the button keeps its default place (the row's title is ignored)", new2[1]._pt[4] == -34, new2[1]._pt)
+
+# ---- the chain button's ring is green for a quest that asks for something you can buy or sell ----
+D = ns2.Data
+old_needs, old_trade = D.ChainNeeds, D.ItemTrade
+G.testNeeds = lua.eval("{ [8001] = { { id = 7001 } }, [8002] = { { id = 7002 } }, [8003] = { { id = 7003 } }, [8004] = { { id = 7002 }, { id = 7001 } }, [8005] = {}, [8006] = { { id = 7003 }, { id = 7002 } } }")
+G.testTrade = lua.eval("{ [7001] = { coin = true }, [7002] = { coin = false, quest = true } }")
+D.ChainNeeds = lua.eval("function(entries) return testNeeds[entries[1].id] or {} end")
+D.ItemTrade = lua.eval("function(id) return testTrade[id] end")
+check("a quest that asks for an item that can be traded is tradeable", D.QuestTradeable(8001) is True)
+check("one that asks only for a quest item is not", D.QuestTradeable(8002) is False)
+check("one that asks for nothing is not", D.QuestTradeable(8005) is False)
+check("one that asks for an item the game has not told us about yet is unknown", D.QuestTradeable(8003) is None)
+check("one tradeable item among others is enough", D.QuestTradeable(8004) is True)
+check("an unknown item next to one that cannot be traded is still unknown", D.QuestTradeable(8006) is None)
+G.testTrade[7003] = lua.eval("{ coin = true }")
+check("once the game knows the item, the answer settles", D.QuestTradeable(8003) is True and D.QuestTradeable(8006) is True)
+G.testTrade[7001] = None
+check("a settled answer is kept (no asking again)", D.QuestTradeable(8001) is True)
+ring_host = G.CreateFrame("Frame")
+ring = ns2.MakeChainButton(ring_host, 22, 22)
+ns2.MarkChainButton(ring, 8001)
+check("the ring turns green for a tradeable quest", ring.tradeable is True and ring.border._desat is True and list(ring.border._vc.values())[:3] == [0.35, 1, 0.35], (ring.border._desat, ring.border._vc))
+ns2.MarkChainButton(ring, 8002)
+check("... and goes back to gold for one that is not", ring.tradeable is False and ring.border._desat is False and list(ring.border._vc.values())[:3] == [1, 1, 1])
+ns2.MarkChainButton(ring, 8001)
+ns2.MarkChainButton(ring, None)
+check("... also with no quest", ring.tradeable is False and ring.border._desat is False)
+# the quest log's buttons and the quest dialogue's use it
+G.testTrade[7001] = lua.eval("{ coin = true }")
+ntrade = len(clickers())
+row_g = G.makeLaidOutRow(8001, None)
+tick()
+btn_g = clickers()[ntrade:][0]
+check("a quest log button gets the green ring for a tradeable quest", btn_g.tradeable is True and list(btn_g.border._vc.values())[:3] == [0.35, 1, 0.35], btn_g.border._vc)
+G.testTrade[7001] = None
+D.ChainNeeds, D.ItemTrade = old_needs, old_trade
+check("(the real lookups are back)", D.ChainNeeds is not None)
 
 # ---- lead-in (breadcrumb) quests ----
 cidx = Core.NewIndex()
