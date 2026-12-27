@@ -154,7 +154,7 @@ local function HookQuestLog()
   -- Follow the quest log: opening another quest while the chain window is up updates it.
   if hooksecurefunc and QuestMapFrame_ShowQuestDetails then
     hooksecurefunc("QuestMapFrame_ShowQuestDetails", function(questID)
-      if UI.IsShown() and questID and questID ~= 0 then UI.Open(questID) end
+      if UI.IsShown() and questID and questID ~= 0 then UI.Open(questID, nil, nil, true) end
     end)
   end
 end

@@ -33,6 +33,12 @@ Every text in the window is one step bigger than the game's own font it is made 
   flag (dailies and weeklies) and Questie's My Journey history if you have Questie. If the QuestID addon is also
   loaded, QuestThread adds only the chain button next to its text and turns that text green for such a quest.
 
+The window opens **in front** of everything, a fullscreen map included. **Click the world map or another window** and
+it drops behind it; click the window itself (or a chain button) and it comes back. Opening the map, the quest log, the
+Dungeon Journal or the dressing room from the window puts it behind them. A click on the game world changes nothing.
+The minimap button, `/qt` and the key binding bring a window that is behind to the front instead of closing it. Behind
+a maximized map it is fully covered until you close the map.
+
 While the window is open it follows whichever quest you open in the quest log. Escape closes it. Every time the
 window opens, the search box starts empty, and the Zones tab opens on the area you are standing in (not the one you
 left it on).

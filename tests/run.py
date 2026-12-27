@@ -184,6 +184,11 @@ function(quests, items)
     function m.SetEndPoint(s, p, rel, x, y) s._end = { x, y } end
     function m.SetColorTexture(s, r, g, b, a) s._vc = { r, g, b, a } end
     function m.SetScale(s, v) s._scale = v end
+    function m.SetFrameStrata(s, v) s._strata = v end
+    function m.GetFrameStrata(s) return s._strata end
+    function m.Raise(s) s._raised = (s._raised or 0) + 1 end
+    function m.Lower(s) s._lowered = (s._lowered or 0) + 1 end
+    function m.GetParent(s) return s._parent end
     function m.SetHorizontalScroll(s, v) s._hs = v end
     function m.GetHorizontalScroll(s) return s._hs or 0 end
     function m.CreateFontString() return stub() end
@@ -339,7 +344,7 @@ env(to_lua_quests(), lua.table_from({int(k): lua.table_from(v) for k, v in raw["
 xp_lua = lua.table_from({int(k): lua.table_from(v) for k, v in raw["xp"].items()})
 lua.globals().LibQuestieDB.Support.Get = lua.eval("function(t) return function(name) if name == 'QuestXP' then return { db = t } end; if name == 'ZoneDB' then return { private = { areaIdToUiMapId = 'return { [12] = 1429, [1537] = 1455 }', areaIdToUiMapIdOverride = 'return { [0] = 0, [1537] = 0, [16] = 1447 }', uiMapIdToAreaId = { [1429] = 12 } } } end end end")(xp_lua)
 ns2 = lua.table()
-for fn in ("Core.lua", "Data.lua", "Zones.lua", "UI.lua", "QuestFrame.lua", "MapPanel.lua", "MinimapButton.lua", "Main.lua"):
+for fn in ("Core.lua", "Data.lua", "Zones.lua", "Layer.lua", "UI.lua", "QuestFrame.lua", "MapPanel.lua", "MinimapButton.lua", "Main.lua"):
     loader(source(fn), fn, ns2)
 
 G = lua.globals()
@@ -3047,6 +3052,65 @@ check("an error inside GetLibQuestieDB is caught, not thrown at the player", lib
 G.GetLibQuestieDB = None
 ns2.Data.ResetLib()
 check("(back to the stub QuestieDB)", ns2.Data.Lib() is not None)
+# ---- which layer the window is on: a press elsewhere puts it behind, a press on it brings it back ----
+L = ns2.Layer
+press_ev = next(f for f in G.stubs.values() if f._events is not None and f._events["GLOBAL_MOUSE_DOWN"])
+G.WorldFrame = G.newStub()
+def press(target):
+    G.testFoci = None if target is None else lua.table_from([target])
+    if target is None:
+        G.testFocus = None
+    press_ev._scripts["OnEvent"](press_ev, "GLOBAL_MOUSE_DOWN", "LeftButton")
+G.testFocus, G.testFoci = None, None
+ns2.UI.Open(166, True, True)
+win = frame_named("QuestThreadFrame")
+check("opened, the window is in front on the top layer", win._shown and win._strata == "FULLSCREEN_DIALOG" and not L.IsBehind(), win._strata)
+mapf = G.newStub(); mapf._strata = "HIGH"; mapf._shown = True
+inside = G.newStub(); inside._strata = "HIGH"; inside._parent = mapf
+press(inside)
+check("a press inside another window puts ours one layer under it, at the bottom of that layer", L.IsBehind() and win._strata == "MEDIUM" and (win._lowered or 0) >= 1, (win._strata, win._lowered))
+press(G.WorldFrame); press(None)
+check("a press on the game world or on nothing changes nothing", L.IsBehind() and win._strata == "MEDIUM", win._strata)
+mine = G.newStub(); mine._parent = win
+raised = win._raised or 0
+press(mine)
+check("a press on anything in our window brings it back to the front", not L.IsBehind() and win._strata == "FULLSCREEN_DIALOG" and win._raised > raised, win._strata)
+low = G.newStub(); low._strata = "LOW"
+press(low)
+check("it never goes below LOW", L.IsBehind() and win._strata == "LOW", win._strata)
+mixed_top = G.newStub(); mixed_top._strata = "MEDIUM"
+mixed = G.newStub(); mixed._strata = "DIALOG"; mixed._parent = mixed_top
+press(mine); press(mixed)
+check("the lowest layer on the way up to the screen decides", win._strata == "LOW", win._strata)
+press(mine)
+for own in ("QuestThreadMinimapButton", "QuestThreadLinkFrame", "QuestThreadMinimapMenu"):
+    b = G.makeIcon(own, lua.table_from({})); b._strata = "MEDIUM"
+    press(b)
+    check("a press on our own %s leaves the window where it is" % own, not L.IsBehind())
+# the toggle (minimap button, /qt, key binding): a window that is behind is shown, not closed
+press(inside)
+ns2.UI.Toggle()
+check("toggling a window that is behind brings it to the front instead of closing it", win._shown and not L.IsBehind() and win._strata == "FULLSCREEN_DIALOG", (win._shown, win._strata))
+ns2.UI.Toggle()
+check("toggling it again, in front, closes it", not win._shown)
+press(inside)
+check("a press while it is closed does nothing", not L.IsBehind())
+ns2.UI.Open(166, True, True)
+press(inside)
+G.hooks["QuestMapFrame_ShowQuestDetails"](55)
+check("the window follows the quest log without coming in front of it", L.IsBehind() and win._strata == "MEDIUM", win._strata)
+ns2.UI.Open(166, True, True)
+check("opening it on purpose brings it to the front", not L.IsBehind() and win._strata == "FULLSCREEN_DIALOG")
+# opening another window from ours: the map is let through
+closed = G.newStub(); closed._strata = "HIGH"; closed._shown = False
+L.Yield(closed); L.Yield(None)
+check("yielding to a window that did not open changes nothing", not L.IsBehind())
+L.Yield(mapf)
+check("yielding to the map that just opened puts the window behind it", L.IsBehind() and win._strata == "MEDIUM", win._strata)
+win._shown = True
+ns2.UI.Open(166, True, True)
+G.testFocus, G.testFoci = None, None
+
 # ---- the chain icon file ----
 import re
 import struct

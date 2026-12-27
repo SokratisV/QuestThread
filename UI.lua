@@ -295,6 +295,7 @@ local function GetIconButton(parent)
     if IsControlKeyDown() then
       local dress = DressUpItemLink or DressUpLink
       if dress then pcall(dress, "item:" .. self.itemId) end
+      ns.Layer.Yield(_G.DressUpFrame)
     elseif self.questIds and #self.questIds > 0 then
       if #self.questIds == 1 then UI.Open(self.questIds[1], false, true)
       else UI.OpenIds(self.questIds, ("%d quests give that item."):format(#self.questIds)) end
@@ -465,6 +466,7 @@ local function WaypointFor(row, mode)
       local o = place.objective
       local title = KIND_VERB[o.kind] .. " " .. o.name
       local ok, msg = Data.Waypoint(place, title)
+      ns.Layer.Yield(_G.WorldMapFrame)
       if ok then Say(("Waypoint set to %s, %s."):format(title, Data.PlaceText(place))) else Say(msg or "Could not set a waypoint.") end
       return
     end
@@ -476,6 +478,7 @@ local function WaypointFor(row, mode)
     local place = Data.Locate(g, e.id)
     if place then
       local ok, msg = Data.Waypoint(place, g.name)
+      ns.Layer.Yield(_G.WorldMapFrame)
       if ok then Say(("Waypoint set to %s, %s."):format(g.name, Data.PlaceText(place))) else Say(msg or "Could not set a waypoint.") end
       return
     end
@@ -704,7 +707,13 @@ local function Activate(link)
   end
   if link.kind == "zone" and IsControlKeyDown and IsControlKeyDown() then return UI.ShowZones(link.area) end
   local ok, msg
-  if link.kind == "dungeon" then ok, msg = Data.OpenInJournal(link.id) else ok, msg = Data.OpenMapAt(link.area) end
+  if link.kind == "dungeon" then
+    ok, msg = Data.OpenInJournal(link.id)
+    ns.Layer.Yield(_G.ForeverDungeonJournalFrame)
+  else
+    ok, msg = Data.OpenMapAt(link.area)
+    ns.Layer.Yield(_G.WorldMapFrame)
+  end
   if not ok and msg then Say(msg) end
 end
 
@@ -854,6 +863,8 @@ local function GetRow(i)
     if not row.questId then return end
     if frame and frame.box then frame.box:ClearFocus() end
     local ok, msg = Data.OpenInQuestLog(row.questId)
+    ns.Layer.Yield(_G.WorldMapFrame) -- the quest log is part of the map's window
+    ns.Layer.Yield(_G.QuestLogFrame)
     if not ok and msg then Say(msg) end
   end)
   -- Zones tab: a chain-link icon at the right of a row whose quest is part of a chain. It opens that chain.
@@ -2678,7 +2689,7 @@ local function Create()
   if frame then return frame end
   local f = CreateFrame("Frame", "QuestThreadFrame", UIParent, "BackdropTemplate")
   f:SetSize(WIDTH + PANE_W, HEIGHT)
-  f:SetFrameStrata("FULLSCREEN_DIALOG") -- above a fullscreen world map
+  ns.Layer.Attach(f) -- in front of everything (a fullscreen map too) until you press another window
   f:SetClampedToScreen(true)
   f:SetMovable(true)
   f:EnableMouse(true)
@@ -3145,12 +3156,12 @@ local function Create()
   end
   backKey:SetScript("OnUpdate", function(_, dt)
     local down = IsMouseButtonDown and IsMouseButtonDown("Button4") and true or false
-    if down and not wasDown and f:IsMouseOver() then GoBack() end
+    if down and not wasDown and not ns.Layer.IsBehind() and f:IsMouseOver() then GoBack() end
     wasDown = down
     since = since + dt
     if since < 0.1 then return end
     since = 0
-    f.armBack(f:IsMouseOver() and true or false)
+    f.armBack(not ns.Layer.IsBehind() and f:IsMouseOver() and true or false) -- (behind a window: its button 4 is its own)
   end)
   -- Every time the window opens the search box starts empty (what you typed last time is not what you want now).
   f:SetScript("OnShow", function()
@@ -3212,7 +3223,8 @@ function UI.Back()
 end
 
 -- showObjectives: a click on a quest, which also opens the objectives popup for it.
-function UI.Open(questId, keepBack, showObjectives)
+-- stay: follow along without coming to the front (the quest log showed another quest).
+function UI.Open(questId, keepBack, showObjectives, stay)
   Create()
   local fresh = not frame:IsShown()
   if not keepBack then Remember() end -- (keepBack: a click inside the chain on screen, which is not a new view)
@@ -3223,7 +3235,7 @@ function UI.Open(questId, keepBack, showObjectives)
   notice, results = nil, nil
   if fresh and zoneMode then wantHere, zonePick, zoneNotice = true, nil, nil end -- the Zones tab opens on your own area
   frame:Show()
-  frame:Raise()
+  if not stay then ns.Layer.Front() end
   Data.Ensure(Render)
   if Data.state == "building" then WatchBuild() end
   Render()
@@ -3244,7 +3256,7 @@ function UI.OpenIds(ids, why)
   zoneMode, logMode = false, false
   SetModeControls()
   frame:Show()
-  frame:Raise()
+  ns.Layer.Front()
   Data.Ensure(Render)
   if Data.state == "building" then WatchBuild() end
   Render()
@@ -3264,7 +3276,7 @@ function UI.OpenText(text)
     if msg then print("|cffffd100QuestThread:|r " .. msg) end
   end
   frame:Show()
-  frame:Raise()
+  ns.Layer.Front()
   Data.Ensure(Render)
   if Data.state == "building" then WatchBuild() end
   Render()
@@ -3295,7 +3307,7 @@ function UI.ShowZones(area)
   end
   SetModeControls()
   frame:Show()
-  frame:Raise()
+  ns.Layer.Front()
   Zones.Ensure(Render)
   if Data.state == "building" or Zones.state == "building" then WatchBuild() end
   Render()
@@ -3310,7 +3322,7 @@ function UI.OpenZoneText(text)
   zoneMode, logMode, zoneIndex, popupFor = true, false, false, nil
   SetModeControls()
   frame:Show()
-  frame:Raise()
+  ns.Layer.Front()
   local function apply()
     zonePick, zoneNotice = nil, nil
     if text == "" then
@@ -3340,7 +3352,7 @@ function UI.ShowLog()
   zoneMode, logMode, zonePick, popupFor = false, true, nil, nil
   SetModeControls()
   frame:Show()
-  frame:Raise()
+  ns.Layer.Front()
   Data.Ensure(Render)
   if Data.state == "building" then WatchBuild() end
   Render()
@@ -3379,5 +3391,7 @@ UI.Widgets = { Button = Button, Boxed = Boxed, Solid = Solid, Text = Text, Level
 -- Closes the window if it is up; otherwise opens it on the Zones tab, on the area you are standing in.
 function UI.Toggle()
   Create()
-  if frame:IsShown() then frame:Hide() else UI.ShowZones() end
+  if not frame:IsShown() then UI.ShowZones()
+  elseif ns.Layer.IsBehind() then ns.Layer.Front() -- it is there but behind another window: show it, don't close it
+  else frame:Hide() end
 end
